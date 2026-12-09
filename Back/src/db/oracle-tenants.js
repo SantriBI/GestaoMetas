@@ -188,7 +188,13 @@ export async function queryOracleByEmpresaId(empresaId, sql, binds = {}, options
       const { pool, connectString } = await getOraclePoolEntry(empresaId)
       connectStringForLog = connectString
       connection = await pool.getConnection()
-      connection.callTimeout = ORACLE_CALL_TIMEOUT_MS
+      try {
+        connection.callTimeout = ORACLE_CALL_TIMEOUT_MS
+      } catch (timeoutError) {
+        // DPI-1050: callTimeout exige Oracle Client 18.1+. Em clients antigos (ex.: 12.1 em
+        // maquina de dev) segue sem o teto por chamada em vez de derrubar toda consulta.
+        if (!String(timeoutError?.message ?? "").includes("DPI-1050")) throw timeoutError
+      }
       const result = await connection.execute(sql, binds, execOptions)
       return result.rows ?? []
     } catch (err) {
