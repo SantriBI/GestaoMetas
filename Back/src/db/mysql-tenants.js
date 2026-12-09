@@ -64,6 +64,27 @@ function getTenantPool(dbName) {
   return pool
 }
 
+// Adiantamentos descontados do bonus (cliente Safra). Criada com a conexao ADMIN: o usuario da
+// aplicacao nao tem CREATE nos bancos dos tenants.
+export const BONUS_ADIANTAMENTOS_DDL = `
+CREATE TABLE IF NOT EXISTS bonus_adiantamentos (
+  id                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  sk_vendedor        BIGINT          NOT NULL,
+  valor              DECIMAL(12,2)   NOT NULL,
+  data_adiantamento  DATE            NOT NULL,
+  mes_desconto       CHAR(7)         NOT NULL,
+  observacao         VARCHAR(300)    NULL,
+  criado_por         INT UNSIGNED    NULL,
+  criado_por_nome    VARCHAR(200)    NULL,
+  criado_em          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  cancelado_em       DATETIME        NULL,
+  cancelado_por      INT UNSIGNED    NULL,
+  PRIMARY KEY (id),
+  KEY idx_bonus_adiant_vendedor_mes (sk_vendedor, mes_desconto),
+  KEY idx_bonus_adiant_mes (mes_desconto)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+`
+
 const GERENTE_LOJAS_LIBERADAS_DDL = `
 CREATE TABLE IF NOT EXISTS gerente_lojas_liberadas (
   id_acesso       BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
@@ -105,6 +126,7 @@ CREATE TABLE IF NOT EXISTS usuarios_auth (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ${GERENTE_LOJAS_LIBERADAS_DDL}
+${BONUS_ADIANTAMENTOS_DDL}
 `
 
 export async function ensureCentralSchema() {
@@ -224,6 +246,8 @@ export async function ensureCentralSchema() {
   await ensureUsuariosAuthColumn(centralPool, null, "painel_acessos_global", "CHAR(1) NOT NULL DEFAULT 'N'")
   await ensureOrganizacoesAuthColumn("FEATURE_COMISSOES_HABILITADA", "TINYINT(1) NOT NULL DEFAULT 0")
   await ensureOrganizacoesAuthColumn("FEATURE_PREMIACAO_HABILITADA", "TINYINT(1) NOT NULL DEFAULT 0")
+  // Dinamica de bonus (pedidos x clientes x valor) - ligada so para o cliente Safra.
+  await ensureOrganizacoesAuthColumn("FEATURE_BONUS_HABILITADA", "TINYINT(1) NOT NULL DEFAULT 0")
 
   const [orgs] = await centralPool.query(
     "SELECT id_organizacao FROM organizacoes_auth WHERE ativo = 'S' AND db_name IS NOT NULL"
@@ -235,6 +259,24 @@ export async function ensureCentralSchema() {
     try {
       await ensureTenantGerenteLojasLiberadasTable(org.id_organizacao)
     } catch {}
+    try {
+      await ensureTenantBonusAdiantamentosTable(org.id_organizacao)
+    } catch (error) {
+      console.error(`[mysql-tenants] nao foi possivel garantir bonus_adiantamentos na org ${org.id_organizacao}:`, error.message)
+    }
+  }
+}
+
+// Conexao admin (o usuario da aplicacao nao tem CREATE nos bancos dos tenants).
+async function ensureTenantBonusAdiantamentosTable(empresaId) {
+  const dbName = await getTenantDbNameByEmpresaId(empresaId)
+  if (!dbName) return
+  const conn = await mysql.createConnection(getAdminConfig())
+  try {
+    await conn.query(`USE ${mysqlIdentifier(dbName)}`)
+    await conn.query(BONUS_ADIANTAMENTOS_DDL)
+  } finally {
+    await conn.end()
   }
 }
 

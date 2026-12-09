@@ -113,7 +113,33 @@ router.get("/vendedor/:sk_vendedor", requireAuth, async (req, res) => {
     const rankingDayLojaColumn = await resolveLojaColumnName(scope.empresaId, context.rankingDayView)
     const rankingDayLojaCondition = buildLojaInCondition(rankingDayLojaColumn, scope.lojaScope, "vendedor_ranking_dia_loja")
 
-    const [mensalRows, diarioRows, totalVendedoresRows, usuarioFallback] = await Promise.all([
+    // Quantidade de vendas (pedidos, sem devolucao) do mes corrente - complemento do painel: se a
+    // consulta falhar, o dashboard continua sem o numero (null) em vez de quebrar.
+    const cockpitLojaColumn = await resolveLojaColumnName(scope.empresaId, "FATO_COCKPIT")
+    const cockpitLojaCondition = buildLojaInCondition(cockpitLojaColumn ? `cockpit.${cockpitLojaColumn}` : null, scope.lojaScope, "vendedor_pedidos_loja")
+    const pedidosMesPromise = context
+      .query(
+        `
+        SELECT
+          COUNT(DISTINCT cockpit.orcamento_id) AS pedidos_mes,
+          COUNT(DISTINCT cockpit.sk_cliente) AS clientes_mes
+        FROM fato_cockpit cockpit
+        JOIN dim_data dti ON dti.DATANUM = cockpit.SK_DATA
+        LEFT JOIN dim_tipo_orcamento tipo_orcamento ON tipo_orcamento.SK_TIPO_ORCAMENTO = cockpit.SK_TIPO_ORCAMENTO
+        WHERE cockpit.SK_VENDEDOR = :sk_vendedor
+          AND dti.DATA >= TRUNC(SYSDATE, 'MM')
+          AND dti.DATA < ADD_MONTHS(TRUNC(SYSDATE, 'MM'), 1)
+          AND NVL(UPPER(tipo_orcamento.TIPO_SINTETICO), 'X') <> 'DEV'
+          AND ${cockpitLojaCondition.clause}
+        `,
+        { sk_vendedor, ...cockpitLojaCondition.binds }
+      )
+      .catch((error) => {
+        console.error("Erro ao contar vendas do mes do vendedor:", error)
+        return null
+      })
+
+    const [mensalRows, diarioRows, totalVendedoresRows, usuarioFallback, pedidosMesRows] = await Promise.all([
       context.query(
         `
         SELECT *
@@ -146,6 +172,7 @@ router.get("/vendedor/:sk_vendedor", requireAuth, async (req, res) => {
             clientes_dia,
             ticket_medio_dia,
             meta_diaria_necessaria,
+            meta_restante,
             dias_restantes,
             status_dia,
             perc_performance_dia
@@ -168,6 +195,7 @@ router.get("/vendedor/:sk_vendedor", requireAuth, async (req, res) => {
         { ...sellerScope.binds, ...rankingLojaCondition.binds }
       ),
       carregarUsuarioFallback(sk_vendedor, scope.empresaId),
+      pedidosMesPromise,
     ])
 
     if (!mensalRows.length && !diarioRows.length && !usuarioFallback) {
@@ -201,6 +229,51 @@ router.get("/vendedor/:sk_vendedor", requireAuth, async (req, res) => {
       }
     }
 
+    // Vendas do dia de referencia do painel (ultimo dia com vendas, mesmo da VW_RANKING_VENDEDORES_DIA):
+    // pedidos e clientes que compraram, sem devolucao - mesma regra do mes e do bonus.
+    let vendasDiaData = null
+    if (diarioData.data_referencia) {
+      try {
+        const diaRows = await context.query(
+          `
+          SELECT
+            COUNT(DISTINCT cockpit.orcamento_id) AS pedidos_dia,
+            COUNT(DISTINCT cockpit.sk_cliente) AS clientes_dia
+          FROM fato_cockpit cockpit
+          JOIN dim_data dti ON dti.DATANUM = cockpit.SK_DATA
+          LEFT JOIN dim_tipo_orcamento tipo_orcamento ON tipo_orcamento.SK_TIPO_ORCAMENTO = cockpit.SK_TIPO_ORCAMENTO
+          WHERE cockpit.SK_VENDEDOR = :sk_vendedor
+            AND dti.DATA = TRUNC(:data_ref)
+            AND NVL(UPPER(tipo_orcamento.TIPO_SINTETICO), 'X') <> 'DEV'
+            AND ${cockpitLojaCondition.clause}
+          `,
+          { sk_vendedor, data_ref: diarioData.data_referencia, ...cockpitLojaCondition.binds }
+        )
+        vendasDiaData = diaRows[0] ? normalizeRow(diaRows[0]) : null
+      } catch (error) {
+        console.error("Erro ao contar vendas do dia do vendedor:", error)
+      }
+    }
+    const clientesDiaVendas = vendasDiaData ? numero(vendasDiaData.clientes_dia) : null
+
+    const vendasMesData = pedidosMesRows?.[0] ? normalizeRow(pedidosMesRows[0]) : null
+    const clientesMesVendas = vendasMesData ? numero(vendasMesData.clientes_mes) : null
+
+    // Meta do dia: a view traz FATO_META_DIA.VALOR_META_DIA, que o ETL de alguns clientes calcula
+    // negativo/zero (ex.: Safra em dez/2026 - sem meta do mes na fato diaria, enquanto o ranking
+    // herda a meta do mes anterior). Nesse caso, divide o que falta da meta do mes pelos dias
+    // restantes. Nunca devolve valor negativo.
+    const metaDiariaView = numero(diarioData.meta_diaria_necessaria)
+    const metaRestante = numero(diarioData.meta_restante)
+    const diasRestantesDia = numero(diarioData.dias_restantes)
+    const metaDiaCalculada =
+      metaDiariaView > 0
+        ? metaDiariaView
+        : metaRestante > 0 && diasRestantesDia > 0
+          ? Math.round((metaRestante / diasRestantesDia) * 100) / 100
+          : 0
+    const receitaDia = numero(diarioData.receita_dia)
+
     res.json({
       nome: mensalData.nome_vendedor ?? usuarioFallback?.nome ?? `Vendedor ${sk_vendedor}`,
       receita: mensalData.receita_mes ?? 0,
@@ -209,20 +282,29 @@ router.get("/vendedor/:sk_vendedor", requireAuth, async (req, res) => {
       percentual: mensalData.perc_atingimento ?? 0,
       posicao: mensalData.ranking_atingimento ?? 0,
       totalVendedores: numero(totalVendedoresData.total_vendedores),
-      clientesMes: mensalData.clientes_mes ?? 0,
+      // Cliente atendido = cliente que comprou (so-devolucao nao conta); mesma regra do bonus. Se a
+      // consulta de vendas falhou, cai no valor da view do ranking.
+      clientesMes: clientesMesVendas ?? mensalData.clientes_mes ?? 0,
+      quantidadeVendasMes: vendasMesData ? numero(vendasMesData.pedidos_mes) : null,
       ticketMedioMes:
-        numero(mensalData.clientes_mes) > 0
-          ? numero(mensalData.receita_mes) / numero(mensalData.clientes_mes)
+        numero(clientesMesVendas ?? mensalData.clientes_mes) > 0
+          ? numero(mensalData.receita_mes) / numero(clientesMesVendas ?? mensalData.clientes_mes)
           : 0,
       margem: numero(premiacaoData.margem_mais_frete),
       dataReferencia: diarioData.data_referencia ?? null,
       vendasHoje: diarioData.receita_dia ?? 0,
-      clientesDia: diarioData.clientes_dia ?? 0,
-      ticketMedioDia: diarioData.ticket_medio_dia ?? 0,
-      metaDia: diarioData.meta_diaria_necessaria ?? 0,
+      clientesDia: clientesDiaVendas ?? diarioData.clientes_dia ?? 0,
+      quantidadeVendasDia: vendasDiaData ? numero(vendasDiaData.pedidos_dia) : null,
+      ticketMedioDia:
+        clientesDiaVendas != null
+          ? clientesDiaVendas > 0
+            ? numero(diarioData.receita_dia) / clientesDiaVendas
+            : 0
+          : diarioData.ticket_medio_dia ?? 0,
+      metaDia: metaDiaCalculada,
       diasRestantes: diarioData.dias_restantes ?? 0,
-      statusDia: diarioData.status_dia ?? "OK",
-      percentualDia: diarioData.perc_performance_dia ?? 0
+      statusDia: metaDiaCalculada > 0 ? (receitaDia >= metaDiaCalculada ? "OK" : "DEVENDO") : diarioData.status_dia ?? "OK",
+      percentualDia: metaDiaCalculada > 0 ? receitaDia / metaDiaCalculada : diarioData.perc_performance_dia ?? 0
     })
   } catch (err) {
     console.error("Erro ao buscar vendedor:", err)

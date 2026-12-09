@@ -27,6 +27,7 @@ import { TeamStatus } from "@/components/dashboard/team-status"
 import { RadarVendas } from "@/components/dashboard/RadarVendas"
 import { RankingTable } from "@/components/dashboard/ranking-table"
 import { PremiacaoEquipeSection } from "@/components/dashboard/premiacao-equipe"
+import { BonusEquipeSection } from "@/components/dashboard/bonus-equipe"
 import { Podium } from "@/components/dashboard/podium"
 import { ProgressTrail } from "@/components/dashboard/progress-trail"
 import { ShareRankingModal } from "@/components/dashboard/share-ranking-modal"
@@ -852,6 +853,16 @@ export default function DashboardPage() {
                         mesSelecionado={premiacaoMesSelecionado}
                         onSelecionarMes={setPremiacaoMesSelecionado}
                       />
+                    </section>
+                  ) : null}
+
+                  {authUser?.featureBonusHabilitada ? (
+                    <section className="space-y-3">
+                      <div>
+                        <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Bônus</p>
+                        <h2 className="text-xl font-semibold text-foreground">Dinâmica de bônus e adiantamentos</h2>
+                      </div>
+                      <BonusEquipeSection empresaAcesso={empresaAcesso} pronto={lojasResolvidas} />
                     </section>
                   ) : null}
                 </div>

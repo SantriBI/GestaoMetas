@@ -1,6 +1,7 @@
 import {
   Building2,
   Gauge,
+  Gift,
   Home,
   Kanban,
   LayoutDashboard,
@@ -57,6 +58,7 @@ export function getNavItems(user: AuthUser | null): NavItem[] {
     { href: dashboardHref, label: "Dashboard", icon: LayoutDashboard },
     ...(effectiveRole === "VENDEDOR" ? [{ href: "/vendedor/kanban", label: "Kanban", icon: Kanban }] : []),
     ...(effectiveRole === "VENDEDOR" ? [{ href: lifeGoalHref, label: "Meta de Vida", icon: PiggyBank }] : []),
+    ...(effectiveRole === "VENDEDOR" && user?.featureBonusHabilitada ? [{ href: "/vendedor/meu-bonus", label: "Meu Bônus", icon: Gift }] : []),
     { href: "/feed", label: "Feed", icon: MessageSquareMore },
     ...(effectiveRole === "GERENTE" ? [{ href: "/usuarios", label: "Usuarios", icon: UserCog }] : []),
     ...(effectiveRole === "GERENTE" ? [{ href: "/usuarios/painel-acessos", label: "Painel de Acessos", icon: Gauge }] : []),
@@ -87,6 +89,8 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
       return pathname.startsWith("/vendedor/kanban")
     case "Meta de Vida":
       return pathname.startsWith("/vendedor/minha-meta-de-vida")
+    case "Meu Bônus":
+      return pathname.startsWith("/vendedor/meu-bonus")
     case "Feed":
       return pathname.startsWith("/feed")
     case "Dashboard":
@@ -94,6 +98,7 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
         !pathname.startsWith("/perfil") &&
         !pathname.startsWith("/vendedor/kanban") &&
         !pathname.startsWith("/vendedor/minha-meta-de-vida") &&
+        !pathname.startsWith("/vendedor/meu-bonus") &&
         !pathname.startsWith("/feed") &&
         !pathname.startsWith("/usuarios") &&
         !pathname.startsWith("/gerente-sistemas")
