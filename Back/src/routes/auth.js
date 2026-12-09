@@ -89,7 +89,7 @@ router.post("/login", loginRateLimiter, async (req, res) => {
       const token = issueAuthToken(centralUser)
       setAuthCookie(res, token)
 
-      const { featureComissoesHabilitada, featurePremiacaoHabilitada } = await getOrganizacaoFeatureFlags(
+      const { featureComissoesHabilitada, featurePremiacaoHabilitada, featureBonusHabilitada } = await getOrganizacaoFeatureFlags(
         centralUser.empresa_id ?? null
       )
 
@@ -105,6 +105,7 @@ router.post("/login", loginRateLimiter, async (req, res) => {
         painelAcessosGlobal: String(centralUser.painel_acessos_global ?? "N").toUpperCase() === "S",
         featureComissoesHabilitada,
         featurePremiacaoHabilitada,
+        featureBonusHabilitada,
       })
     }
 
@@ -149,7 +150,7 @@ router.post("/login", loginRateLimiter, async (req, res) => {
       const token = issueAuthToken({ ...user, empresa_id })
       setAuthCookie(res, token)
 
-      const { featureComissoesHabilitada, featurePremiacaoHabilitada } = await getOrganizacaoFeatureFlags(empresa_id)
+      const { featureComissoesHabilitada, featurePremiacaoHabilitada, featureBonusHabilitada } = await getOrganizacaoFeatureFlags(empresa_id)
 
       return res.json({
         id_usuario: user.id_usuario,
@@ -162,6 +163,7 @@ router.post("/login", loginRateLimiter, async (req, res) => {
         senha_temporaria: user.senha_temporaria ?? "N",
         featureComissoesHabilitada,
         featurePremiacaoHabilitada,
+        featureBonusHabilitada,
       })
     }
 

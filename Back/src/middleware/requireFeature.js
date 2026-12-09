@@ -3,6 +3,7 @@
 const FEATURE_FIELDS = {
   COMISSOES: "featureComissoesHabilitada",
   PREMIACAO: "featurePremiacaoHabilitada",
+  BONUS: "featureBonusHabilitada",
 }
 
 export function requireFeature(nomeFeature) {

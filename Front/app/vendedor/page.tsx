@@ -25,6 +25,8 @@ import {
   Search,
   Trophy,
   ArrowRight,
+  Gift,
+  ShoppingBag,
   X,
 } from "lucide-react"
 import { formatCurrency } from "@/lib/types"
@@ -73,8 +75,10 @@ interface VendedorData {
   data_referencia?: string | Date | null
   dataReferencia?: string | Date | null
   clientesDia?: number
+  quantidadeVendasDia?: number | null
   ticketMedioDia?: number
   clientesMes?: number
+  quantidadeVendasMes?: number | null
   ticketMedioMes?: number
   margem?: number
   metaHerdada?: number
@@ -775,7 +779,7 @@ export default function VendedorDashboard() {
   useEffect(() => {
     if (!vendedor || !authUser?.sk_vendedor) return
 
-    const metaDiaAtual = vendedor.metaDia || 0
+    const metaDiaAtual = Math.max(Number(vendedor.metaDia ?? 0), 0)
     const vendasHojeAtual = vendedor.vendasHoje || 0
     const faltaHojeAtual = Math.max(metaDiaAtual - vendasHojeAtual, 0)
     const message = buildMotivationMessage(authUser, lifeGoal, {
@@ -849,7 +853,13 @@ export default function VendedorDashboard() {
   }
 
   const faltaParaMeta = vendedor.meta - vendedor.receita
-  const metaDia = vendedor.metaDia || 0
+  // meta_diaria_necessaria vem negativa quando nao ha meta cadastrada ou quando a meta do mes ja foi
+  // batida (meta restante <= 0): nunca mostrar valor negativo. Sem meta no mes, nao ha "meta do dia"
+  // nem parabens; com a meta do mes batida, a meta diaria necessaria e zero.
+  const temMetaMes = Number(vendedor.meta ?? 0) > 0
+  const metaMesBatida = temMetaMes && Number(vendedor.metaDia ?? 0) <= 0
+  const metaDia = Math.max(Number(vendedor.metaDia ?? 0), 0)
+  const temMetaDia = temMetaMes && metaDia > 0
   const vendasHoje = vendedor.vendasHoje || 0
   const faltaHoje = Math.max(metaDia - vendasHoje, 0)
 
@@ -1297,6 +1307,27 @@ export default function VendedorDashboard() {
                       <ArrowRight className={`h-4 w-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1 ${isDark ? "text-amber-200" : "text-amber-600"}`} />
                     </button>
                   ) : null}
+
+                  {authUser?.featureBonusHabilitada ? (
+                    <button
+                      type="button"
+                      onClick={() => router.push("/vendedor/meu-bonus")}
+                      className={`group inline-flex items-center gap-3 rounded-2xl border px-4 py-2 text-left transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] ${isDark ? "border-fuchsia-300/25 bg-[linear-gradient(135deg,rgba(112,26,117,0.35),rgba(217,70,239,0.14))] hover:border-fuchsia-300/40 hover:shadow-[0_14px_32px_rgba(217,70,239,0.22)]" : "border-fuchsia-200/70 bg-[linear-gradient(135deg,#fdf4ff,#fae8ff)] hover:border-fuchsia-300 hover:shadow-[0_10px_24px_rgba(217,70,239,0.18)]"}`}
+                    >
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-400 via-fuchsia-500 to-purple-600 shadow-[0_8px_18px_rgba(217,70,239,0.3)]">
+                        <Gift className="h-5 w-5 text-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className={`text-[10px] font-semibold uppercase tracking-[0.22em] ${isDark ? "text-fuchsia-200/75" : "text-fuchsia-600"}`}>
+                          Bônus
+                        </p>
+                        <p className={`truncate text-base font-black ${isDark ? "text-white" : "text-slate-900"}`}>
+                          Meu Bônus
+                        </p>
+                      </div>
+                      <ArrowRight className={`h-4 w-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1 ${isDark ? "text-fuchsia-200" : "text-fuchsia-600"}`} />
+                    </button>
+                  ) : null}
                 </div>
                 <div className={`mt-3 flex items-start gap-3 text-sm ${isDark ? "text-emerald-100/85" : "text-emerald-700"}`}>
                   <div className="mt-0.5">{getPositionIcon()}</div>
@@ -1381,6 +1412,20 @@ export default function VendedorDashboard() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 
                 <div className="flex items-center gap-4">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15">
+                    <ShoppingBag className="h-5 w-5 text-sky-300" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Vendas no Mês</p>
+                    <p className="text-lg font-bold text-foreground">
+                      {typeof vendedor.quantidadeVendasMes === "number" ? vendedor.quantidadeVendasMes : "--"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="hidden h-8 w-px bg-white/10 sm:block" />
+
+                <div className="flex items-center gap-4">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15">
                     <Users className="h-5 w-5 text-emerald-300" />
                   </div>
@@ -1447,7 +1492,7 @@ export default function VendedorDashboard() {
               <div className="rounded-xl border bg-card/80 p-3">
                 <p className="text-xs text-muted-foreground">Meta do dia</p>
                 <p className="text-lg font-bold text-foreground">
-                  {formatCurrency(metaDia)}
+                  {temMetaDia ? formatCurrency(metaDia) : "—"}
                 </p>
               </div>
 
@@ -1461,7 +1506,7 @@ export default function VendedorDashboard() {
               <div className="rounded-xl border bg-card/80 p-3">
                 <p className="text-xs text-muted-foreground">Falta</p>
                 <p className={`text-lg font-bold ${faltaHoje > 0 ? "text-amber-200" : "text-emerald-300"}`}>
-                  {formatCurrency(Math.max(faltaHoje, 0))}
+                  {temMetaDia ? formatCurrency(Math.max(faltaHoje, 0)) : "—"}
                 </p>
               </div>
             </div>
@@ -1471,7 +1516,7 @@ export default function VendedorDashboard() {
               <div className="flex justify-between text-xs text-muted-foreground mb-1">
                 <span>Progresso do dia</span>
                   <span>
-                    {percentualDia.toFixed(1)}%
+                    {temMetaDia ? `${percentualDia.toFixed(1)}%` : "—"}
                   </span>
               </div>
 
@@ -1487,7 +1532,11 @@ export default function VendedorDashboard() {
 
             {/* TEXTO FINAL */}
             <p className="text-sm">
-              {faltaHoje <= 0 ? (
+              {!temMetaMes ? (
+                <>Você ainda não tem meta cadastrada para este mês.</>
+              ) : metaMesBatida ? (
+                <>Parabéns, você já bateu a meta do mês! 🎉</>
+              ) : faltaHoje <= 0 ? (
                 <>Parabéns, você já atingiu sua meta do dia! 🎉</>
               ) : (
                 <>
@@ -1504,6 +1553,20 @@ export default function VendedorDashboard() {
               <section className={`mt-6 rounded-2xl border px-6 py-4 shadow-[0_6px_20px_rgba(0,0,0,0.06)] ${isDark ? "border-white/10 bg-[linear-gradient(135deg,rgba(51,65,85,0.54),rgba(30,41,59,0.72),rgba(120,53,15,0.12))]" : "border-amber-100 bg-amber-50/70"}`}>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   
+                  <div className="flex items-center gap-4">
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${isDark ? "bg-white/8" : "bg-sky-100"}`}>
+                      <ShoppingBag className={`h-5 w-5 ${isDark ? "text-sky-300" : "text-sky-600"}`} />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Vendas hoje</p>
+                      <p className="text-lg font-bold text-foreground">
+                        {typeof vendedor.quantidadeVendasDia === "number" ? vendedor.quantidadeVendasDia : "--"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className={`hidden h-8 w-px sm:block ${isDark ? "bg-white/10" : "bg-amber-200/60"}`} />
+
                   <div className="flex items-center gap-4">
                     <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${isDark ? "bg-white/8" : "bg-emerald-100"}`}>
                       <Users className={`h-5 w-5 ${isDark ? "text-emerald-200" : "text-emerald-600"}`} />

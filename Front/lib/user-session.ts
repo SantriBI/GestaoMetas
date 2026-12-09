@@ -22,6 +22,7 @@ export interface AuthUser {
   painelAcessosGlobal?: boolean
   featureComissoesHabilitada?: boolean
   featurePremiacaoHabilitada?: boolean
+  featureBonusHabilitada?: boolean
 }
 
 const USER_STORAGE_KEY = "user"
