@@ -200,6 +200,8 @@ export default function MeuBonusPage() {
               <MesEmDestaque mes={mesDetalhe} titulo={`Detalhe de ${nomeMes(mesDetalhe.mes)}`} />
             ) : null}
 
+            <HistoricoAdiantamentos bonus={bonus} />
+
             <ComoFunciona faixas={bonus.faixas} />
           </>
         ) : null}
@@ -526,6 +528,70 @@ function TileMes({ mes, ativo, onSelect }: { mes: MesBonus; ativo: boolean; onSe
         </span>
       ) : null}
     </button>
+  )
+}
+
+function HistoricoAdiantamentos({ bonus }: { bonus: MeuBonus }) {
+  const itens = bonus.adiantamentos
+  const totalPedido = itens.reduce((soma, item) => soma + item.valor, 0)
+  const totalDescontado = itens.filter((item) => item.mesDesconto < bonus.mesAtual).reduce((soma, item) => soma + item.valor, 0)
+
+  return (
+    <section className="rounded-[32px] border border-white/10 bg-[linear-gradient(180deg,rgba(14,14,32,0.94),rgba(9,17,30,0.86))] p-5 shadow-[0_22px_60px_rgba(2,6,23,0.24)] sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04]">
+            <Wallet className="h-5 w-5 text-amber-200" />
+          </div>
+          <div>
+            <h2 className="text-xl font-black text-white">Meus adiantamentos</h2>
+            <p className="text-sm text-white/56">Todos os adiantamentos que você já pediu</p>
+          </div>
+        </div>
+
+        {itens.length > 0 ? (
+          <div className="flex gap-2">
+            <MiniStat rotulo="Total pedido" valor={formatarReais(totalPedido)} />
+            <MiniStat rotulo="Já descontado" valor={formatarReais(totalDescontado)} />
+          </div>
+        ) : null}
+      </div>
+
+      {itens.length === 0 ? (
+        <p className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/56">
+          Você não tem nenhum adiantamento registrado.
+        </p>
+      ) : (
+        <ul className="mt-4 space-y-2">
+          {itens.map((item) => {
+            const descontado = item.mesDesconto < bonus.mesAtual
+            return (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-white">
+                    {formatarReais(item.valor)}{" "}
+                    <span className="font-normal text-white/55">· pedido em {formatarData(item.dataAdiantamento)}</span>
+                  </p>
+                  {item.observacao ? <p className="truncate text-xs text-white/50">{item.observacao}</p> : null}
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold capitalize ${
+                    descontado
+                      ? "border-emerald-300/25 bg-emerald-400/10 text-emerald-100"
+                      : "border-amber-300/25 bg-amber-400/10 text-amber-100"
+                  }`}
+                >
+                  {descontado ? "Descontado em" : "Desconta em"} {rotuloMes(item.mesDesconto)}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
