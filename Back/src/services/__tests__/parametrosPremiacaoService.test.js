@@ -178,7 +178,18 @@ test("verificarSeUsuarioEhGerente ignora fallback quando role nao e GERENTE ou C
       cpf: "55555555555",
       role: "GERENTE",
       getLojas: async () => [],
+      getLojasManuais: async () => [],
     }),
     false
   )
+})
+
+test("verificarSeUsuarioEhGerente aceita GERENTE com loja liberada pelo admin mesmo fora do ERP", async () => {
+  const opcoes = {
+    cpf: "66666666666",
+    getLojas: async () => [],
+    getLojasManuais: async () => [{ empresaAcesso: "1", nomeResumido: "Loja 1" }],
+  }
+  assert.equal(await verificarSeUsuarioEhGerente(1, 42, { ...opcoes, role: "GERENTE" }), true)
+  assert.equal(await verificarSeUsuarioEhGerente(1, 42, { ...opcoes, role: "VENDEDOR" }), false)
 })
