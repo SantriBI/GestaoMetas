@@ -1,5 +1,6 @@
 import { queryOracleByEmpresaId } from "../db/oracle-tenants.js"
 import { getLojasAcessoByCpf } from "./lojaAcessoService.js"
+import { getLojasManuaisPorUsuario } from "./gerenteLojasService.js"
 import { findAuthUserById } from "./authUsersService.js"
 
 const TABLE = "PARAM_PERCENTUAL_GRUPO_PREMIACAO"
@@ -339,12 +340,20 @@ export async function listarGruposSemPercentual(empresaId, mes, { query = queryO
  * Fallback: o ERP nem sempre marca GERENTE='S' para gerentes recem-cadastrados no app (flag fora
  * do controle deste sistema). Quando isso acontece, aceita tambem quem o admin ja cadastrou como
  * GERENTE no app (role, vindo do token assinado pelo servidor - nao do cliente) desde que o CPF
- * exista de fato em FATO_FUNCIONARIOS_ACESSOS (confirma vinculo real com a organizacao no ERP).
+ * exista de fato em FATO_FUNCIONARIOS_ACESSOS (confirma vinculo real com a organizacao no ERP) ou
+ * que um admin tenha liberado alguma loja para ele em gerente_lojas_liberadas (gerente que o ERP
+ * nao cadastrou, ex.: Safra em dez/2026) - a mesma liberacao que o filtro de loja ja respeita.
  */
 export async function verificarSeUsuarioEhGerente(
   empresaId,
   usuarioId,
-  { cpf = null, role = null, getLojas = getLojasAcessoByCpf, resolveUser = findAuthUserById } = {}
+  {
+    cpf = null,
+    role = null,
+    getLojas = getLojasAcessoByCpf,
+    getLojasManuais = getLojasManuaisPorUsuario,
+    resolveUser = findAuthUserById,
+  } = {}
 ) {
   if (!empresaId) return false
 
@@ -359,5 +368,9 @@ export async function verificarSeUsuarioEhGerente(
   const lojas = await getLojas(empresaId, resolvedCpf)
   if (lojas.some((loja) => loja.gerente)) return true
 
-  return String(role ?? "").toUpperCase() === "GERENTE" && lojas.length > 0
+  if (String(role ?? "").toUpperCase() !== "GERENTE") return false
+  if (lojas.length > 0) return true
+
+  const manuais = await getLojasManuais(empresaId, usuarioId)
+  return manuais.length > 0
 }
