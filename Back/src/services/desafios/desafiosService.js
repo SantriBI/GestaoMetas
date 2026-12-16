@@ -114,8 +114,17 @@ async function getChallengeGoalsColumns() {
     SELECT column_name
     FROM USER_TAB_COLUMNS
     WHERE TABLE_NAME = :table_name
+    UNION
+    -- Em alguns bancos o nome legado e um sinonimo para a tabela real (CRM_TB_*),
+    -- e USER_TAB_COLUMNS nao lista colunas de sinonimos.
+    SELECT c.column_name
+    FROM USER_SYNONYMS s
+    JOIN ALL_TAB_COLUMNS c
+      ON c.owner = s.table_owner
+     AND c.table_name = s.table_name
+    WHERE s.synonym_name = :synonym_name
     `,
-    { table_name: tableName }
+    { table_name: tableName, synonym_name: tableName }
   )
 
   challengeGoalsColumnCache = new Set(
@@ -218,8 +227,9 @@ async function tableExists(tableName) {
   const rows = await query(
     `
     SELECT COUNT(*) AS total
-    FROM USER_TABLES
-    WHERE TABLE_NAME = :table_name
+    FROM USER_OBJECTS
+    WHERE OBJECT_NAME = :table_name
+      AND OBJECT_TYPE IN ('TABLE', 'SYNONYM')
     `,
     { table_name: String(tableName).toUpperCase() }
   )
