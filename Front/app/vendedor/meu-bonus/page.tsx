@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crown,
+  Download,
   Flame,
   Gift,
   Loader2,
@@ -28,6 +29,9 @@ import { useCountUp } from "@/hooks/useCountUp"
 import {
   BonusApiError,
   fetchMeuBonus,
+  fetchMeuExtrato,
+  URL_EXPORTAR_MEU_EXTRATO,
+  type ExtratoBonus,
   formatarData,
   formatarQuantidadeMetrica,
   formatarReais,
@@ -201,6 +205,8 @@ export default function MeuBonusPage() {
             ) : null}
 
             <HistoricoAdiantamentos bonus={bonus} />
+
+            <MeuExtrato />
 
             <ComoFunciona faixas={bonus.faixas} />
           </>
@@ -424,6 +430,17 @@ function Linha({ rotulo, valor, cor = "text-white", destaque }: { rotulo: string
 
 function CardMetrica({ metrica, apuracao }: { metrica: MetricaBonus; apuracao: ApuracaoMetrica }) {
   const Icone = ICONE_METRICA[metrica]
+  if (apuracao.ativo === false) {
+    return (
+      <div className="rounded-[24px] border border-dashed border-white/10 bg-white/[0.02] p-5 opacity-70">
+        <div className="flex items-center gap-2 text-white/60">
+          <Icone className="h-4 w-4" />
+          <span className="text-sm font-bold">{ROTULO_METRICA[metrica].titulo}</span>
+        </div>
+        <p className="mt-3 text-sm text-white/45">Este indicador não faz parte do seu bônus.</p>
+      </div>
+    )
+  }
   const cor = COR_METRICA[metrica]
   const { proximo } = apuracao
 
@@ -641,6 +658,73 @@ function ComoFunciona({ faixas }: { faixas: FaixasBonus }) {
           })}
         </div>
       ) : null}
+    </section>
+  )
+}
+
+function MeuExtrato() {
+  const [extrato, setExtrato] = useState<ExtratoBonus | null>(null)
+
+  useEffect(() => {
+    fetchMeuExtrato().then(setExtrato).catch(() => setExtrato(null))
+  }, [])
+
+  if (!extrato) return null
+
+  const linhas = [...extrato.linhas].reverse()
+  const emApuracao = extrato.emApuracao.filter((m) => m.bonus > 0)
+
+  return (
+    <section className="rounded-[32px] border border-white/10 bg-[linear-gradient(180deg,rgba(14,14,32,0.94),rgba(9,17,30,0.86))] p-5 shadow-[0_22px_60px_rgba(2,6,23,0.24)] sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04]">
+            <Wallet className="h-5 w-5 text-emerald-200" />
+          </div>
+          <div>
+            <h2 className="text-xl font-black text-white">Meu extrato</h2>
+            <p className="text-sm text-white/56">Bônus dos meses fechados, adiantamentos e pagamentos</p>
+          </div>
+        </div>
+        <a
+          href={URL_EXPORTAR_MEU_EXTRATO}
+          className="inline-flex items-center gap-2 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+        >
+          <Download className="h-4 w-4" /> Exportar Excel
+        </a>
+      </div>
+
+      <div className="mt-5 rounded-2xl border border-white/10 bg-black/20 p-4">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">Saldo atual</p>
+        <p className={`mt-1 text-3xl font-black ${extrato.saldo < 0 ? "text-amber-200" : "text-emerald-300"}`}>{formatarReais(extrato.saldo)}</p>
+        <p className="mt-1 text-xs text-white/45">
+          {extrato.saldo > 0 ? "Valor que a empresa ainda vai te pagar." : extrato.saldo < 0 ? "Você recebeu adiantado; será compensado nos próximos bônus." : "Tudo quitado."}
+        </p>
+        {emApuracao.length ? (
+          <p className="mt-2 text-xs text-white/50">
+            Ainda em apuração (entra no saldo quando o mês for fechado): {emApuracao.map((m) => `${nomeMes(m.competencia)} ${formatarReais(m.bonus)}`).join(" · ")}
+          </p>
+        ) : null}
+      </div>
+
+      {linhas.length ? (
+        <ul className="mt-4 divide-y divide-white/8 overflow-hidden rounded-2xl border border-white/10">
+          {linhas.map((l) => (
+            <li key={l.chave} className="flex items-center justify-between gap-3 bg-white/[0.02] px-4 py-3 text-sm">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-white">{l.descricao}</p>
+                <p className="text-xs text-white/45">{formatarData(l.data)}</p>
+              </div>
+              <div className="text-right">
+                <p className={`font-black ${l.valor < 0 ? "text-amber-200" : "text-emerald-300"}`}>{l.valor < 0 ? "− " : "+ "}{formatarReais(Math.abs(l.valor))}</p>
+                <p className="text-xs text-white/40">saldo {formatarReais(l.saldo)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-white/50">Ainda não há movimentações. Seu bônus entra aqui quando o gerente fechar o mês.</p>
+      )}
     </section>
   )
 }

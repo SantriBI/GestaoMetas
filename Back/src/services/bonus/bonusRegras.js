@@ -81,12 +81,28 @@ export function apurarMetrica(metrica, quantidade, faixas = FAIXAS_BONUS) {
   }
 }
 
-/** Bonus completo do mes de um vendedor a partir dos tres indicadores. */
-export function calcularBonusMes({ pedidos = 0, clientes = 0, valor = 0 } = {}, faixas = FAIXAS_BONUS) {
+export const INDICADORES_PADRAO = { pedidos: true, clientes: true, valor: true }
+
+/**
+ * Bonus completo do mes de um vendedor. `indicadores` diz quais escadas contam para ele
+ * (padrao: as tres). Indicador desligado nao paga e nao entra no maximo possivel.
+ */
+export function calcularBonusMes(
+  { pedidos = 0, clientes = 0, valor = 0 } = {},
+  faixas = FAIXAS_BONUS,
+  indicadores = INDICADORES_PADRAO
+) {
+  const ativos = { ...INDICADORES_PADRAO, ...(indicadores ?? {}) }
+  const aplicar = (metrica, quantidade) => {
+    const apuracao = apurarMetrica(metrica, quantidade, faixas)
+    if (ativos[metrica]) return { ...apuracao, ativo: true }
+    return { ...apuracao, ativo: false, nivel: 0, premio: 0, premioMaximo: 0, proximo: null }
+  }
+
   const apuracao = {
-    pedidos: apurarMetrica("pedidos", pedidos, faixas),
-    clientes: apurarMetrica("clientes", clientes, faixas),
-    valor: apurarMetrica("valor", valor, faixas),
+    pedidos: aplicar("pedidos", pedidos),
+    clientes: aplicar("clientes", clientes),
+    valor: aplicar("valor", valor),
   }
 
   const total = apuracao.pedidos.premio + apuracao.clientes.premio + apuracao.valor.premio

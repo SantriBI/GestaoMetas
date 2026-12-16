@@ -85,6 +85,51 @@ CREATE TABLE IF NOT EXISTS bonus_adiantamentos (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `
 
+
+// Regime por vendedor, fechamento de mes e conta corrente do bonus (cliente Safra).
+export const BONUS_EXTRATO_DDLS = [
+  `CREATE TABLE IF NOT EXISTS bonus_config_vendedor (
+  sk_vendedor     BIGINT        NOT NULL,
+  regime          VARCHAR(20)   NOT NULL DEFAULT 'BONUS',
+  usa_pedidos     TINYINT(1)    NOT NULL DEFAULT 1,
+  usa_clientes    TINYINT(1)    NOT NULL DEFAULT 1,
+  usa_valor       TINYINT(1)    NOT NULL DEFAULT 1,
+  atualizado_por  VARCHAR(200)  NULL,
+  atualizado_em   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (sk_vendedor)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS bonus_fechamentos (
+  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  competencia      CHAR(7)         NOT NULL,
+  sk_vendedor      BIGINT          NOT NULL,
+  valor_bonus      DECIMAL(12,2)   NOT NULL,
+  pedidos          INT             NOT NULL DEFAULT 0,
+  clientes         INT             NOT NULL DEFAULT 0,
+  valor_vendido    DECIMAL(14,2)   NOT NULL DEFAULT 0,
+  fechado_por_nome VARCHAR(200)    NULL,
+  fechado_em       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_bonus_fech (competencia, sk_vendedor),
+  KEY idx_bonus_fech_vendedor (sk_vendedor)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS bonus_lancamentos (
+  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  sk_vendedor      BIGINT          NOT NULL,
+  tipo             VARCHAR(20)     NOT NULL,
+  valor            DECIMAL(12,2)   NOT NULL,
+  data_lancamento  DATE            NOT NULL,
+  descricao        VARCHAR(300)    NULL,
+  origem           VARCHAR(20)     NOT NULL DEFAULT 'MANUAL',
+  criado_por       INT UNSIGNED    NULL,
+  criado_por_nome  VARCHAR(200)    NULL,
+  criado_em        DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  cancelado_em     DATETIME        NULL,
+  cancelado_por    INT UNSIGNED    NULL,
+  PRIMARY KEY (id),
+  KEY idx_bonus_lanc_vendedor (sk_vendedor, data_lancamento)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+]
+
 const GERENTE_LOJAS_LIBERADAS_DDL = `
 CREATE TABLE IF NOT EXISTS gerente_lojas_liberadas (
   id_acesso       BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
@@ -127,6 +172,7 @@ CREATE TABLE IF NOT EXISTS usuarios_auth (
 
 ${GERENTE_LOJAS_LIBERADAS_DDL}
 ${BONUS_ADIANTAMENTOS_DDL}
+${BONUS_EXTRATO_DDLS.map((d) => d + ';').join('\n')}
 `
 
 export async function ensureCentralSchema() {
@@ -275,6 +321,7 @@ async function ensureTenantBonusAdiantamentosTable(empresaId) {
   try {
     await conn.query(`USE ${mysqlIdentifier(dbName)}`)
     await conn.query(BONUS_ADIANTAMENTOS_DDL)
+    for (const ddl of BONUS_EXTRATO_DDLS) await conn.query(ddl)
   } finally {
     await conn.end()
   }

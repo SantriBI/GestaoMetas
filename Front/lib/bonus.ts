@@ -5,6 +5,8 @@ export const METRICAS_BONUS: MetricaBonus[] = ["pedidos", "clientes", "valor"]
 
 export interface ApuracaoMetrica {
   metrica: MetricaBonus
+  /** false = indicador fora do bônus deste vendedor (configuração do gerente). */
+  ativo?: boolean
   atual: number
   nivel: number
   totalNiveis: number
@@ -56,6 +58,7 @@ export interface FaixaBonus {
 export type FaixasBonus = Record<MetricaBonus, FaixaBonus[]>
 
 export interface MeuBonus {
+  config?: ConfigBonusVendedor & { indicadores: Record<MetricaBonus, boolean> }
   ano: number
   mesAtual: string
   meses: MesBonus[]
@@ -175,6 +178,107 @@ export async function cancelarAdiantamentoBonus(id: number, empresaAcesso?: stri
     `/api/bonus/adiantamentos/${id}${buildQuery({ empresa_acesso: empresaAcesso })}`,
     { method: "DELETE" }
   )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Regime, fechamento e extrato (conta corrente)
+// ---------------------------------------------------------------------------------------------
+
+export type RegimeBonus = "BONUS" | "COMISSAO"
+
+export interface ConfigBonusVendedor {
+  regime: RegimeBonus
+  usaPedidos: boolean
+  usaClientes: boolean
+  usaValor: boolean
+}
+
+export type TipoLinhaExtrato = "BONUS" | "ADIANTAMENTO" | "PAGAMENTO" | "AJUSTE"
+
+export interface LinhaExtrato {
+  chave: string
+  data: string
+  tipo: TipoLinhaExtrato
+  descricao: string
+  competencia: string | null
+  valor: number
+  saldo: number
+  origem: string
+  id: number | null
+  cancelavel: boolean
+}
+
+export interface ExtratoBonus {
+  skVendedor: number
+  nome?: string
+  config: ConfigBonusVendedor
+  saldo: number
+  linhas: LinhaExtrato[]
+  emApuracao: Array<{ competencia: string; bonus: number; parcial: boolean }>
+  mesesFechados: string[]
+}
+
+export interface ContaCorrenteEquipe {
+  vendedores: Array<{ skVendedor: number; nome: string; saldo: number }>
+  totalAPagar: number
+  totalDevedor: number
+  mesesFechados: string[]
+  fechadosPorMes: Record<string, number>
+  totalVendedores: number
+  premiacaoHabilitada: boolean
+  configs: Record<string, ConfigBonusVendedor>
+}
+
+export async function fetchMeuExtrato() {
+  const { data } = await request<{ data: ExtratoBonus }>("/api/bonus/extrato/meu")
+  return data
+}
+
+export const URL_EXPORTAR_MEU_EXTRATO = "/api/bonus/extrato/meu/exportar"
+
+export function urlExportarExtratoVendedor(sk: number, empresaAcesso?: string | null) {
+  return `/api/bonus/extrato/vendedor/${sk}${buildQuery({ formato: "xlsx", empresa_acesso: empresaAcesso })}`
+}
+
+export async function fetchContaCorrenteEquipe(empresaAcesso?: string | null) {
+  const { data } = await request<{ data: ContaCorrenteEquipe }>(`/api/bonus/conta-corrente${buildQuery({ empresa_acesso: empresaAcesso })}`)
+  return data
+}
+
+export async function fetchExtratoVendedor(sk: number, empresaAcesso?: string | null) {
+  const { data } = await request<{ data: ExtratoBonus }>(`/api/bonus/extrato/vendedor/${sk}${buildQuery({ empresa_acesso: empresaAcesso })}`)
+  return data
+}
+
+export async function fecharMesBonus(mes: string, empresaAcesso?: string | null) {
+  const { data } = await request<{ data: { competencia: string; fechados: number; jaFechados: number; totalBonus: number } }>(
+    `/api/bonus/fechamentos${buildQuery({ empresa_acesso: empresaAcesso })}`,
+    { method: "POST", body: JSON.stringify({ mes }) }
+  )
+  return data
+}
+
+export async function reabrirMesBonus(mes: string, empresaAcesso?: string | null) {
+  const { data } = await request<{ data: { competencia: string; reabertos: number } }>(
+    `/api/bonus/fechamentos/${mes}${buildQuery({ empresa_acesso: empresaAcesso })}`,
+    { method: "DELETE" }
+  )
+  return data
+}
+
+export async function criarLancamentoBonus(
+  entrada: { skVendedor: number; tipo: "PAGAMENTO" | "AJUSTE"; valor: number; dataLancamento?: string; descricao?: string },
+  empresaAcesso?: string | null
+) {
+  await request(`/api/bonus/lancamentos${buildQuery({ empresa_acesso: empresaAcesso })}`, { method: "POST", body: JSON.stringify(entrada) })
+}
+
+export async function cancelarLancamentoBonus(id: number, empresaAcesso?: string | null) {
+  await request(`/api/bonus/lancamentos/${id}${buildQuery({ empresa_acesso: empresaAcesso })}`, { method: "DELETE" })
+}
+
+export async function salvarConfigBonus(entrada: ConfigBonusVendedor & { skVendedor: number }, empresaAcesso?: string | null) {
+  await request(`/api/bonus/config${buildQuery({ empresa_acesso: empresaAcesso })}`, { method: "PUT", body: JSON.stringify(entrada) })
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -28,6 +28,7 @@ import { RadarVendas } from "@/components/dashboard/RadarVendas"
 import { RankingTable } from "@/components/dashboard/ranking-table"
 import { PremiacaoEquipeSection } from "@/components/dashboard/premiacao-equipe"
 import { BonusEquipeSection } from "@/components/dashboard/bonus-equipe"
+import { BonusContaCorrenteSection } from "@/components/dashboard/bonus-conta-corrente"
 import { Podium } from "@/components/dashboard/podium"
 import { ProgressTrail } from "@/components/dashboard/progress-trail"
 import { ShareRankingModal } from "@/components/dashboard/share-ranking-modal"
@@ -863,6 +864,11 @@ export default function DashboardPage() {
                         <h2 className="text-xl font-semibold text-foreground">Dinâmica de bônus e adiantamentos</h2>
                       </div>
                       <BonusEquipeSection empresaAcesso={empresaAcesso} pronto={lojasResolvidas} />
+                      <div className="pt-4">
+                        <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Conta corrente</p>
+                        <h3 className="mb-3 text-lg font-semibold text-foreground">Fechamento, pagamentos e regime por vendedor</h3>
+                        <BonusContaCorrenteSection empresaAcesso={empresaAcesso} pronto={lojasResolvidas} />
+                      </div>
                     </section>
                   ) : null}
                 </div>

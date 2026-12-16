@@ -365,15 +365,57 @@ export async function cancelarAdiantamento(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Regime por vendedor (padrao: bonus com os 3 indicadores)
+// ---------------------------------------------------------------------------------------------
+
+export const REGIMES = ["BONUS", "COMISSAO"]
+const CONFIG_PADRAO = { regime: "BONUS", usaPedidos: true, usaClientes: true, usaValor: true }
+
+export function configPadrao() {
+  return { ...CONFIG_PADRAO }
+}
+
+/** Indicadores que contam para o vendedor; fora do regime de bonus nenhum conta. */
+export function indicadoresDaConfig(config) {
+  const c = config ?? CONFIG_PADRAO
+  if (c.regime !== "BONUS") return { pedidos: false, clientes: false, valor: false }
+  return { pedidos: !!c.usaPedidos, clientes: !!c.usaClientes, valor: !!c.usaValor }
+}
+
+export async function listarConfigsVendedor(empresaId, { query = queryTenantByEmpresaId } = {}) {
+  try {
+    const rows = await query(
+      empresaId,
+      "SELECT sk_vendedor, regime, usa_pedidos, usa_clientes, usa_valor FROM bonus_config_vendedor"
+    )
+    return new Map(
+      rows.map((r) => [
+        Number(r.sk_vendedor),
+        {
+          regime: REGIMES.includes(r.regime) ? r.regime : "BONUS",
+          usaPedidos: !!r.usa_pedidos,
+          usaClientes: !!r.usa_clientes,
+          usaValor: !!r.usa_valor,
+        },
+      ])
+    )
+  } catch (error) {
+    // Tabela ainda nao criada (backend nao reiniciado): todos no padrao.
+    if (error?.errno === 1146) return new Map()
+    throw error
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Composicao das respostas
 // ---------------------------------------------------------------------------------------------
 
 const METRICAS_ZERADAS = { pedidos: 0, clientes: 0, valor: 0 }
 
-function montarMes(chave, metricas, adiantamentoDoMes, mesAtual) {
+function montarMes(chave, metricas, adiantamentoDoMes, mesAtual, indicadores) {
   const status = statusDoMes(chave, mesAtual)
   const dados = status === "futuro" ? METRICAS_ZERADAS : metricas ?? METRICAS_ZERADAS
-  const bonus = calcularBonusMes(dados)
+  const bonus = calcularBonusMes(dados, undefined, indicadores)
   const adiantamento = adiantamentoDoMes ?? 0
   const liquido = dinheiro(bonus.total - adiantamento)
 
@@ -402,7 +444,7 @@ function mesesDoAno(ano) {
 export async function buscarMeuBonus(
   empresaId,
   skVendedor,
-  { ano, lojaScope, agora = new Date(), buscarMetricas = buscarMetricasAnoVendedor, buscarAdiantamentos = listarAdiantamentos } = {}
+  { ano, lojaScope, agora = new Date(), buscarMetricas = buscarMetricasAnoVendedor, buscarAdiantamentos = listarAdiantamentos, buscarConfigs = listarConfigsVendedor } = {}
 ) {
   if (!empresaId) throw new BonusError("empresa_id e obrigatorio.", 400)
   const sk = Number(skVendedor)
@@ -411,13 +453,16 @@ export async function buscarMeuBonus(
   const anoRef = normalizarAno(ano, agora)
   const mesAtual = mesAtualChave(agora)
 
-  const [metricas, adiantamentos] = await Promise.all([
+  const [metricas, adiantamentos, configs] = await Promise.all([
     buscarMetricas(empresaId, sk, anoRef, lojaScope),
     buscarAdiantamentos(empresaId, { skVendedores: [sk] }),
+    buscarConfigs(empresaId),
   ])
+  const config = configs.get(sk) ?? configPadrao()
+  const indicadores = indicadoresDaConfig(config)
 
   const porMes = somarPorMes(adiantamentos)
-  const meses = mesesDoAno(anoRef).map((chave) => montarMes(chave, metricas.get(chave), porMes.get(chave), mesAtual))
+  const meses = mesesDoAno(anoRef).map((chave) => montarMes(chave, metricas.get(chave), porMes.get(chave), mesAtual, indicadores))
 
   const realizados = meses.filter((m) => m.status !== "futuro")
   const totais = {
@@ -436,6 +481,7 @@ export async function buscarMeuBonus(
   return {
     ano: anoRef,
     mesAtual,
+    config: { ...config, indicadores },
     meses,
     totais,
     adiantamentos,
@@ -458,6 +504,7 @@ export async function buscarBonusEquipe(
     buscarMetricas = buscarMetricasAnoEquipe,
     buscarVendedores = listarVendedoresDoEscopo,
     buscarAdiantamentos = listarAdiantamentos,
+    buscarConfigs = listarConfigsVendedor,
   } = {}
 ) {
   if (!empresaId) throw new BonusError("empresa_id e obrigatorio.", 400)
@@ -471,7 +518,10 @@ export async function buscarBonusEquipe(
     buscarMetricas(empresaId, anoRef, lojaScope),
     buscarVendedores(empresaId, lojaScope),
   ])
-  const adiantamentos = await buscarAdiantamentos(empresaId, { skVendedores: [...vendedores.keys()] })
+  const [adiantamentos, configs] = await Promise.all([
+    buscarAdiantamentos(empresaId, { skVendedores: [...vendedores.keys()] }),
+    buscarConfigs(empresaId),
+  ])
 
   const adiantamentosPorVendedor = new Map()
   for (const item of adiantamentos) {
@@ -483,13 +533,16 @@ export async function buscarBonusEquipe(
     const itens = adiantamentosPorVendedor.get(sk) ?? []
     const porMes = somarPorMes(itens)
     const metricas = metricasPorVendedor.get(sk) ?? new Map()
-    const meses = mesesDoAno(anoRef).map((chave) => montarMes(chave, metricas.get(chave), porMes.get(chave), mesAtual))
+    const config = configs.get(sk) ?? configPadrao()
+    const indicadores = indicadoresDaConfig(config)
+    const meses = mesesDoAno(anoRef).map((chave) => montarMes(chave, metricas.get(chave), porMes.get(chave), mesAtual, indicadores))
     const mesDetalhe = meses.find((m) => m.mes === mesSelecionado)
     const realizados = meses.filter((m) => m.status !== "futuro")
 
     return {
       skVendedor: sk,
       nome,
+      config: { ...config, indicadores },
       mes: mesDetalhe,
       serie: meses.map((m) => ({ mes: m.mes, status: m.status, bonus: m.bonus.total, adiantamento: m.adiantamento, liquido: m.liquido })),
       totaisAno: {

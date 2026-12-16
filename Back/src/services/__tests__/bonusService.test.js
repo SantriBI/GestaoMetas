@@ -34,7 +34,7 @@ test("meu bonus: 12 meses, meses futuros zerados, mes corrente parcial e adianta
     ano: 2026,
     agora: AGORA,
     buscarMetricas: async () => metricas,
-    buscarAdiantamentos: async () => [adiantamento({ mesDesconto: "2026-12", valor: 500 }), adiantamento({ id: 2, mesDesconto: "2027-01", valor: 200 })],
+    buscarConfigs: async () => new Map(), buscarAdiantamentos: async () => [adiantamento({ mesDesconto: "2026-12", valor: 500 }), adiantamento({ id: 2, mesDesconto: "2027-01", valor: 200 })],
   })
 
   assert.equal(resultado.meses.length, 12)
@@ -64,7 +64,7 @@ test("meu bonus: ano passado nao tem mes parcial nem a descontar", async () => {
     ano: 2025,
     agora: AGORA,
     buscarMetricas: async () => new Map(),
-    buscarAdiantamentos: async () => [],
+    buscarConfigs: async () => new Map(), buscarAdiantamentos: async () => [],
   })
   assert.ok(resultado.meses.every((m) => m.status === "fechado"))
   assert.equal(resultado.totais.bonusAno, 0)
@@ -74,7 +74,7 @@ test("meu bonus: ano passado nao tem mes parcial nem a descontar", async () => {
 test("meu bonus: exige vendedor vinculado e empresa", async () => {
   await assert.rejects(() => buscarMeuBonus(1, null, { agora: AGORA }), BonusError)
   await assert.rejects(() => buscarMeuBonus(null, 10, { agora: AGORA }), BonusError)
-  await assert.rejects(() => buscarMeuBonus(1, 10, { ano: 1999, agora: AGORA, buscarMetricas: async () => new Map(), buscarAdiantamentos: async () => [] }), BonusError)
+  await assert.rejects(() => buscarMeuBonus(1, 10, { ano: 1999, agora: AGORA, buscarMetricas: async () => new Map(), buscarConfigs: async () => new Map(), buscarAdiantamentos: async () => [] }), BonusError)
 })
 
 test("equipe: ordena por bonus, soma resumo e pendencias de adiantamento", async () => {
@@ -88,7 +88,7 @@ test("equipe: ordena por bonus, soma resumo e pendencias de adiantamento", async
         [20, new Map([["2026-12", { pedidos: 900, clientes: 600, valor: 320000 }]])], // 450+750+1000 = 2200
       ]),
     buscarVendedores: async () => new Map([[10, "Ana"], [20, "Bruno"], [30, "Carla"]]),
-    buscarAdiantamentos: async () => [adiantamento({ skVendedor: 10, mesDesconto: "2026-12", valor: 100 }), adiantamento({ id: 2, skVendedor: 30, mesDesconto: "2027-01", valor: 400 })],
+    buscarConfigs: async () => new Map(), buscarAdiantamentos: async () => [adiantamento({ skVendedor: 10, mesDesconto: "2026-12", valor: 100 }), adiantamento({ id: 2, skVendedor: 30, mesDesconto: "2027-01", valor: 400 })],
   })
 
   assert.deepEqual(resultado.vendedores.map((v) => v.nome), ["Bruno", "Ana", "Carla"])
@@ -102,7 +102,7 @@ test("equipe: ordena por bonus, soma resumo e pendencias de adiantamento", async
 
 test("equipe: mes fora do ano e rejeitado", async () => {
   await assert.rejects(
-    () => buscarBonusEquipe(1, {}, { ano: 2026, mes: "2025-12", agora: AGORA, buscarMetricas: async () => new Map(), buscarVendedores: async () => new Map(), buscarAdiantamentos: async () => [] }),
+    () => buscarBonusEquipe(1, {}, { ano: 2026, mes: "2025-12", agora: AGORA, buscarMetricas: async () => new Map(), buscarVendedores: async () => new Map(), buscarConfigs: async () => new Map(), buscarAdiantamentos: async () => [] }),
     BonusError
   )
 })
