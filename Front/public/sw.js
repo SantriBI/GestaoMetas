@@ -35,11 +35,14 @@ self.addEventListener("fetch", (event) => {
       const network = fetch(request)
         .then((response) => {
           if (response.ok) {
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()))
+            // Clona de forma sincrona: dentro do .then do cache o corpo ja pode ter sido consumido.
+            const copy = response.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {})
           }
           return response
         })
-        .catch(() => cached)
+        // Sem rede e sem cache: resposta de erro valida (undefined derrubava o respondWith).
+        .catch(() => cached || Response.error())
       return cached || network
     })
   )
