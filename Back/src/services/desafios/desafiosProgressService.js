@@ -80,6 +80,121 @@ async function runMetric(sql, binds) {
   return numberValue(row.valor ?? row.total ?? row.quantidade ?? 0)
 }
 
+
+// ---- Multi-itens (produtos e/ou marcas) numa mesma meta -------------------
+// config.itens = [{ tipo: "PRODUCT" | "BRAND", id, nome }]. A meta soma todos.
+export function normalizarItensMeta(config) {
+  const lista = Array.isArray(config?.itens) ? config.itens : []
+  const vistos = new Set()
+  const itens = []
+  for (const bruto of lista) {
+    const tipo = String(bruto?.tipo ?? "").toUpperCase() === "BRAND" ? "BRAND" : "PRODUCT"
+    const id = textValue(bruto?.id)
+    if (!id) continue
+    const chave = `${tipo}:${id}`
+    if (vistos.has(chave)) continue
+    vistos.add(chave)
+    itens.push({ tipo, id, nome: textValue(bruto?.nome) ?? id })
+  }
+  return itens
+}
+
+function montarPredicadoItens(itens) {
+  const binds = {}
+  const produtos = []
+  const marcas = []
+  itens.forEach((item, index) => {
+    const nome = `it_${index}`
+    binds[nome] = item.id
+    ;(item.tipo === "BRAND" ? marcas : produtos).push(`:${nome}`)
+  })
+  const partes = []
+  if (produtos.length) partes.push(`TO_CHAR(p.produto_id) IN (${produtos.join(", ")})`)
+  if (marcas.length) partes.push(`TO_CHAR(p.marca_id) IN (${marcas.join(", ")})`)
+  return { predicate: `(${partes.join(" OR ")})`, binds }
+}
+
+function expressaoValorMeta(meta) {
+  return String(meta.metricType ?? "VALOR").toUpperCase() === "QUANTIDADE"
+    ? "NVL(SUM(f.quantidade_item), 0)"
+    : `ROUND(NVL(SUM(${signedRevenueSql("f")}), 0), 2)`
+}
+
+/**
+ * Analise por item de uma meta multi-itens: quanto cada produto/marca vendeu
+ * (no time todo e por vendedor) e quais nao venderam nada. Uma unica consulta
+ * agrupada para nao pesar na FATO_VENDAS_LUCRATIVIDADE.
+ */
+export async function detalharItensMeta(meta, participants, challenge) {
+  const itens = normalizarItensMeta(meta.config)
+  if (!itens.length) return null
+  const window = resolveMetricWindow(challenge)
+  const vendedores = (participants ?? []).map((p) => p.skVendedor).filter((v) => v !== null && v !== undefined)
+  if (!vendedores.length) {
+    return { itens: itens.map((i) => ({ ...i, valor: 0, quantidade: 0, vendedores: [] })), naoVendidos: itens.map((i) => i.nome) }
+  }
+
+  const { predicate, binds: itemBinds } = montarPredicadoItens(itens)
+  const vendBinds = {}
+  const vendNomes = vendedores.map((sk, index) => {
+    vendBinds[`vd_${index}`] = sk
+    return `:vd_${index}`
+  })
+
+  const rows = await query(
+    `
+    SELECT f.sk_vendedor AS sk_vendedor,
+           TO_CHAR(p.produto_id) AS produto_id,
+           TO_CHAR(p.marca_id) AS marca_id,
+           ROUND(NVL(SUM(${signedRevenueSql("f")}), 0), 2) AS valor,
+           NVL(SUM(f.quantidade_item), 0) AS quantidade
+    FROM DM_VENDAS.FATO_VENDAS_LUCRATIVIDADE f
+    JOIN DM_VENDAS.DIM_PRODUTOS p ON p.sk_produto = f.sk_produto
+    WHERE f.sk_vendedor IN (${vendNomes.join(", ")})
+      AND ${buildDateFilter()}
+      AND ${predicate}
+    GROUP BY f.sk_vendedor, TO_CHAR(p.produto_id), TO_CHAR(p.marca_id)
+    `,
+    { ...vendBinds, ...itemBinds, janela_inicio: window.dataInicio, janela_fim: window.dataFim }
+  )
+
+  const nomePorVendedor = new Map((participants ?? []).map((p) => [String(p.skVendedor), p.nomeVendedor ?? p.nome ?? String(p.skVendedor)]))
+  const resultado = itens.map((item) => ({ ...item, valor: 0, quantidade: 0, porVendedor: new Map() }))
+
+  for (const bruto of rows) {
+    const row = normalizeRow(bruto)
+    for (const item of resultado) {
+      const casa = item.tipo === "BRAND" ? String(row.marca_id) === item.id : String(row.produto_id) === item.id
+      if (!casa) continue
+      const valor = numberValue(row.valor)
+      const quantidade = numberValue(row.quantidade)
+      item.valor += valor
+      item.quantidade += quantidade
+      const chave = String(row.sk_vendedor)
+      const atual = item.porVendedor.get(chave) ?? { skVendedor: row.sk_vendedor, nome: nomePorVendedor.get(chave) ?? chave, valor: 0, quantidade: 0 }
+      atual.valor += valor
+      atual.quantidade += quantidade
+      item.porVendedor.set(chave, atual)
+    }
+  }
+
+  const saida = resultado.map((item) => ({
+    tipo: item.tipo,
+    id: item.id,
+    nome: item.nome,
+    valor: Number(item.valor.toFixed(2)),
+    quantidade: item.quantidade,
+    vendedores: Array.from(item.porVendedor.values())
+      .map((v) => ({ ...v, valor: Number(v.valor.toFixed(2)) }))
+      .sort((a, b) => b.valor - a.valor),
+  }))
+
+  return {
+    itens: saida,
+    naoVendidos: saida.filter((i) => i.valor <= 0 && i.quantidade <= 0).map((i) => i.nome),
+  }
+}
+
 async function faturamento(meta, participant, challenge) {
   const window = resolveMetricWindow(challenge)
   const isQuantidade = String(meta.metricType ?? 'VALOR').toUpperCase() === 'QUANTIDADE'
@@ -163,6 +278,23 @@ async function produtoOuMarca(meta, participant, challenge) {
   const targetType = String(config.targetType ?? "brand").toUpperCase()
   const targetValue = textValue(config.targetValue)
   let predicate = "1 = 1"
+
+  const itensMeta = normalizarItensMeta(config)
+  if (itensMeta.length) {
+    const { predicate: predicadoItens, binds: bindsItens } = montarPredicadoItens(itensMeta)
+    return runMetric(
+      `
+      SELECT ${expressaoValorMeta(meta)} AS valor
+      FROM DM_VENDAS.FATO_VENDAS_LUCRATIVIDADE f
+      JOIN DM_VENDAS.DIM_PRODUTOS p
+        ON p.sk_produto = f.sk_produto
+      WHERE f.sk_vendedor = :sk_vendedor
+        AND ${buildDateFilter()}
+        AND ${predicadoItens}
+      `,
+      { sk_vendedor: participant.skVendedor, janela_inicio: window.dataInicio, janela_fim: window.dataFim, ...bindsItens }
+    )
+  }
 
   if (!productId && !brandId && !targetValue) {
     return 0

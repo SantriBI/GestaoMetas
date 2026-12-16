@@ -4,6 +4,7 @@ import {
   createChallenge,
   declineChallenge,
   getChallengeById,
+  getChallengeItemBreakdown,
   getSellerChallengeAlert,
   getChallengeModuleSetup,
   getChallengeParticipants,
@@ -218,6 +219,17 @@ export async function getDesafioParticipantes(req, res) {
     return res.json(data)
   } catch (error) {
     return handleError(res, error, "Erro ao listar participantes.")
+  }
+}
+
+export async function getDesafioItens(req, res) {
+  try {
+    const context = await getChallengeContext(req, res)
+    if (!context) return
+    const data = await getChallengeItemBreakdown(req.params.id, context)
+    return res.json(data)
+  } catch (error) {
+    return handleError(res, error, "Erro ao analisar itens do desafio.")
   }
 }
 

@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { ChallengeItemsAnalysis, challengeHasItems } from "@/components/challenges/ChallengeItemsAnalysis"
 import { ChallengeParticipantsTable } from "@/components/challenges/ChallengeParticipantsTable"
 import { ChallengePayoutReport } from "@/components/challenges/ChallengePayoutReport"
 import { ChallengeStatusBadge } from "@/components/challenges/ChallengeStatusBadge"
@@ -176,6 +177,13 @@ export function ChallengeManagerAccordionCard({
                 <SectionHeader title={kind === "BONUS" ? "Meta do bônus" : "Meta do desafio"} />
                 {primaryMeta ? <ManagerMetaBlock meta={primaryMeta} /> : <p className="text-sm leading-7 text-white/55">Nenhuma meta configurada.</p>}
               </section>
+
+              {challengeHasItems(challenge) ? (
+                <section className={panelClass}>
+                  <SectionHeader title="Itens da campanha" />
+                  <ChallengeItemsAnalysis challenge={challenge} />
+                </section>
+              ) : null}
 
               <section className={panelClass}>
                 <SectionHeader title="Vendedores" />

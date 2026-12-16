@@ -31,6 +31,10 @@ function getMetaKey(meta) {
   if (type !== "PRODUTO_OU_MARCA") return type
 
   const config = meta?.config ?? {}
+  if (Array.isArray(config.itens) && config.itens.length) {
+    const chaves = config.itens.map((i) => `${String(i?.tipo ?? "").toUpperCase()}:${String(i?.id ?? "").trim().toUpperCase()}`).sort()
+    return `${type}:ITENS:${chaves.join(",")}`
+  }
   const productKey = String(config.productId ?? config.productName ?? "").trim().toUpperCase() || "ALL"
   const brandKey = String(config.brandId ?? config.brandName ?? "").trim().toUpperCase() || "ALL"
   const targetType = String(config.targetType ?? "brand").trim().toUpperCase() || "BRAND"

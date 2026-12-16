@@ -7,6 +7,7 @@ import {
   getDesafioParticipantes,
   getDesafioProdutosCatalogo,
   getDesafioProgresso,
+  getDesafioItens,
   getDesafioSetup,
   getDesafios,
   getVendedorDesafioDetalhe,
@@ -45,6 +46,7 @@ router.post("/desafios/:id/aceitar", requireChallengeSeller, postAceitarDesafio)
 router.post("/desafios/:id/recusar", requireChallengeSeller, postRecusarDesafio)
 router.post("/desafios/:id/visualizar", requireChallengeSeller, postVisualizarDesafio)
 router.get("/desafios/:id/progresso", requireChallengeManager, getDesafioProgresso)
+router.get("/desafios/:id/itens", requireChallengeManager, getDesafioItens)
 
 router.get("/vendedor/:sk_vendedor/desafios", getVendedorDesafios)
 router.get("/vendedor/:sk_vendedor/desafios/novos", getVendedorDesafiosNovos)

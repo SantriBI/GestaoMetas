@@ -922,3 +922,27 @@ export function isChallengeClosedForSeller(
   if (participantStatus === "CONCLUIDO" || participantStatus === "EXPIRADO") return true
   return isClosedChallengeStatus(getChallengeLifecycleStatus(challenge, now))
 }
+
+export type ChallengeItemAnalysisSeller = { skVendedor: number | string; nome: string; valor: number; quantidade: number }
+export type ChallengeItemAnalysisItem = {
+  tipo: "PRODUCT" | "BRAND"
+  id: string
+  nome: string
+  valor: number
+  quantidade: number
+  vendedores: ChallengeItemAnalysisSeller[]
+}
+export type ChallengeItemAnalysis = {
+  idDesafio: number
+  metas: Array<{
+    idMeta: number
+    metricType: string
+    metaValor: number
+    itens: ChallengeItemAnalysisItem[]
+    naoVendidos: string[]
+  }>
+}
+
+export async function fetchChallengeItemAnalysis(id: number | string) {
+  return request<ChallengeItemAnalysis>(`/api/desafios/${id}/itens`)
+}

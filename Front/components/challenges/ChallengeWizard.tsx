@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react"
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, ArrowRight, Users } from "lucide-react"
+import { ArrowLeft, ArrowRight, Users, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ChallengeReview } from "@/components/challenges/ChallengeReview"
@@ -73,14 +73,14 @@ export function ChallengeWizard({
   const [dataFim, setDataFim] = useState("")
   const [bonusMonth, setBonusMonth] = useState(getCurrentMonthValue())
   const [targetKind, setTargetKind] = useState<TargetKind>("BRAND")
-  const [target, setTarget] = useState<ChallengeTargetAutocompleteOption | null>(null)
+  const [items, setItems] = useState<ChallengeTargetItem[]>([])
   const [metricType, setMetricType] = useState<MetaMetricType>("VALOR")
   const [metaValor, setMetaValor] = useState("")
   const [recompensaValor, setRecompensaValor] = useState("")
 
   const effectiveKind = editingChallenge ? getChallengeCampaignKind(editingChallenge) : campaignKind
   const eligibleSellers = metadata?.sellers.length ?? 0
-  const meta = buildMetaFromState(targetKind, target, metricType, metaValor, recompensaValor)
+  const meta = buildMetaFromState(items, metricType, metaValor, recompensaValor)
   const eyebrowLabel = editingChallenge
     ? `Editar ${getChallengeCampaignKindLabel(effectiveKind).toLowerCase()}`
     : effectiveKind === "BONUS"
@@ -113,6 +113,7 @@ export function ChallengeWizard({
     const config = existingMeta?.config ?? {}
     const hasProductTarget = Boolean(config.productId || config.productName)
     const hasBrandTarget = Boolean(config.brandId || config.brandName)
+    const configuredItems = Array.isArray(config.itens) ? (config.itens as Array<Record<string, unknown>>) : []
 
     setTitulo(editingChallenge?.titulo ?? "")
     setDescricao(editingChallenge?.descricao ?? "")
@@ -120,12 +121,17 @@ export function ChallengeWizard({
     setDataFim(nextEnd)
     setBonusMonth(nextMonth)
     setTargetKind(hasProductTarget && !hasBrandTarget ? "PRODUCT" : "BRAND")
-    setTarget(
-      hasProductTarget
-        ? { id: String(config.productId ?? ""), label: String(config.productName ?? "") }
-        : hasBrandTarget
-          ? { id: String(config.brandId ?? ""), label: String(config.brandName ?? "") }
-          : null
+    setItems(
+      configuredItems.length
+        ? configuredItems.map((item) => ({
+            tipo: String(item.tipo ?? "").toUpperCase() === "BRAND" ? "BRAND" : "PRODUCT",
+            id: String(item.id ?? ""),
+            nome: String(item.nome ?? item.id ?? ""),
+          } as ChallengeTargetItem))
+        : [
+            ...(hasProductTarget ? [{ tipo: "PRODUCT", id: String(config.productId ?? ""), nome: String(config.productName ?? config.productId ?? "") } as ChallengeTargetItem] : []),
+            ...(hasBrandTarget ? [{ tipo: "BRAND", id: String(config.brandId ?? ""), nome: String(config.brandName ?? config.brandId ?? "") } as ChallengeTargetItem] : []),
+          ]
     )
     setMetricType(existingMeta?.metricType === "QUANTIDADE" ? "QUANTIDADE" : "VALOR")
     setMetaValor(existingMeta ? String(Number(existingMeta.metaValor) || "") : "")
@@ -169,7 +175,21 @@ export function ChallengeWizard({
 
   function handleTargetKindChange(nextKind: TargetKind) {
     setTargetKind(nextKind)
-    setTarget(null)
+  }
+
+  function handleAddItem(option: ChallengeTargetAutocompleteOption | null) {
+    if (!option) return
+    const id = String(option.id ?? "").trim()
+    if (!id) return
+    setItems((current) =>
+      current.some((item) => item.tipo === targetKind && item.id === id)
+        ? current
+        : [...current, { tipo: targetKind, id, nome: option.label }]
+    )
+  }
+
+  function handleRemoveItem(tipo: TargetKind, id: string) {
+    setItems((current) => current.filter((item) => !(item.tipo === tipo && item.id === id)))
   }
 
   async function handleCreate() {
@@ -275,9 +295,10 @@ export function ChallengeWizard({
                       label="Marca"
                       placeholder="Busque por nome ou MARCA_ID"
                       emptyLabel="Nenhuma marca encontrada para esse termo."
-                      helperText="Todos os produtos da marca entram na meta automaticamente."
-                      value={target}
-                      onChange={setTarget}
+                      helperText="Todos os produtos da marca entram na meta. Você pode adicionar quantas quiser."
+                      key={`brand-${items.length}`}
+                      value={null}
+                      onChange={handleAddItem}
                       onSearch={loadBrandOptions}
                       inputClassName={wizardInputClass}
                     />
@@ -286,14 +307,44 @@ export function ChallengeWizard({
                       label="Produto"
                       placeholder="Busque por nome ou PRODUTO_ID"
                       emptyLabel="Nenhum produto encontrado para esse termo."
-                      helperText="Busca por nome ou PRODUTO_ID direto no Oracle."
-                      value={target}
-                      onChange={setTarget}
+                      helperText="Busque e adicione quantos produtos quiser. A meta soma todos."
+                      key={`product-${items.length}`}
+                      value={null}
+                      onChange={handleAddItem}
                       onSearch={loadProductOptions}
                       inputClassName={wizardInputClass}
                     />
                   )}
                 </div>
+
+                {items.length ? (
+                  <div className="mt-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/45">
+                      {items.length} {items.length === 1 ? "item na meta" : "itens somados na meta"}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {items.map((item) => (
+                        <span
+                          key={`${item.tipo}-${item.id}`}
+                          className="inline-flex max-w-full items-center gap-2 rounded-full border border-cyan-300/25 bg-cyan-300/10 py-1.5 pl-3 pr-1.5 text-xs font-medium text-cyan-50"
+                        >
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-200/70">
+                            {item.tipo === "BRAND" ? "Marca" : "Produto"}
+                          </span>
+                          <span className="truncate">{item.nome}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.tipo, item.id)}
+                            className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-white/70 transition hover:bg-white/20 hover:text-white"
+                            aria-label={`Remover ${item.nome}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="mt-6 flex items-center gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/45">Medir por</span>
@@ -469,9 +520,10 @@ function Field({
   )
 }
 
+type ChallengeTargetItem = { tipo: TargetKind; id: string; nome: string }
+
 function buildMetaFromState(
-  targetKind: TargetKind,
-  target: ChallengeTargetAutocompleteOption | null,
+  items: ChallengeTargetItem[],
   metricType: MetaMetricType,
   metaValor: string,
   recompensaValor: string
@@ -483,26 +535,16 @@ function buildMetaFromState(
     recompensaValor: Number(recompensaValor),
     metricType,
     ordemExibicao: 1,
-    config: target
-      ? targetKind === "BRAND"
-        ? {
-            brandId: target.id,
-            brandName: target.label,
-            targetType: "BRAND",
-            targetValue: formatTargetOption(target),
-          }
-        : {
-            productId: target.id,
-            productName: target.label,
-            targetType: "PRODUCT",
-            targetValue: formatTargetOption(target),
-          }
+    config: items.length
+      ? {
+          itens: items,
+          targetType: "ITENS",
+          targetValue: items
+            .map((item) => `${item.tipo === "BRAND" ? "Marca" : "Produto"} ${item.id} - ${item.nome}`)
+            .join(" | "),
+        }
       : {},
   }
-}
-
-function formatTargetOption(option: ChallengeTargetAutocompleteOption) {
-  return [String(option.id ?? "").trim(), String(option.label ?? "").trim()].filter(Boolean).join(" - ")
 }
 
 async function loadProductOptions(term: string) {

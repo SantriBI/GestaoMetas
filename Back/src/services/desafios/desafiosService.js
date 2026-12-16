@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises"
-import { calculateParticipantProgress } from "./desafiosProgressService.js"
+import { calculateParticipantProgress, detalharItensMeta, normalizarItensMeta } from "./desafiosProgressService.js"
 import { calculateBonusSummary, calculateChallengeImpact, calculateDraftChallengeImpact } from "./desafiosImpactService.js"
 import { getDesafiosDbContext, queryWithDesafiosDbContext, runWithDesafiosDbContext } from "./desafiosDbContext.js"
 import {
@@ -429,6 +429,7 @@ function hasMetaTargetSelection(meta) {
     || textValue(config.brandId)
     || textValue(config.brandName)
     || textValue(config.targetValue)
+    || normalizarItensMeta(config).length > 0
   )
 }
 
@@ -1689,6 +1690,35 @@ export async function refreshChallengeProgress(idDesafio, sellerFilter = null, c
 
   const refreshed = await getChallengeById(idDesafio)
   return { challenge: refreshed, participants: sellerFilter ? details : refreshed.participants, mock: false }
+  })
+}
+
+export async function getChallengeItemBreakdown(idDesafio, context = {}) {
+  return withChallengeContext(context, async () => {
+    const ready = await ensureTablesReady()
+    if (!ready) {
+      throw createServiceError("CHALLENGES_TABLES_MISSING", "As tabelas do modulo de desafios ainda nao foram criadas.", 503, { scriptPath: moduleSqlPath })
+    }
+    const empresaFilter = buildEmpresaFilter()
+    const extraWhere = empresaFilter.clause ? `AND ${empresaFilter.clause}` : ""
+    const challengeRows = await query(
+      `SELECT * FROM DESAFIOS_COMERCIAIS WHERE id_desafio = :id_desafio ${extraWhere}`,
+      { id_desafio: idDesafio, ...empresaFilter.binds }
+    )
+    if (!challengeRows.length) throw new Error("Desafio nao encontrado.")
+
+    const challenge = normalizeChallenge(challengeRows[0])
+    const metas = await loadMetas(idDesafio)
+    const participants = await loadParticipants(idDesafio)
+
+    const resultado = []
+    for (const meta of metas) {
+      if (String(meta.tipoMeta ?? "").toUpperCase() !== "PRODUTO_OU_MARCA") continue
+      const detalhe = await detalharItensMeta(meta, participants, challenge)
+      if (!detalhe) continue
+      resultado.push({ idMeta: meta.idMeta, metricType: meta.metricType, metaValor: meta.metaValor, ...detalhe })
+    }
+    return { idDesafio: Number(idDesafio), metas: resultado }
   })
 }
 
