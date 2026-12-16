@@ -28,6 +28,7 @@ import lojaAcessoRoutes from './src/routes/lojaAcesso.js';
 import parametrosPremiacaoRoutes from './src/routes/parametrosPremiacao.js';
 import premiacaoVendedorRoutes from './src/routes/premiacaoVendedor.js';
 import bonusRoutes from './src/routes/bonus.js';
+import retrospectivaRoutes from './src/routes/retrospectiva.js';
 import atualizacaoBaseRoutes from './src/routes/atualizacaoBase.js';
 
 
@@ -79,6 +80,7 @@ app.use('/api', lojaAcessoRoutes);
 app.use('/api', parametrosPremiacaoRoutes);
 app.use('/api', premiacaoVendedorRoutes);
 app.use('/api', bonusRoutes);
+app.use('/api', retrospectivaRoutes);
 app.use('/api', atualizacaoBaseRoutes);
 
 const PORT = Number(process.env.PORT || 3001);

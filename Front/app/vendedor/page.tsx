@@ -26,6 +26,7 @@ import {
   Trophy,
   ArrowRight,
   Gift,
+  Sparkles,
   ShoppingBag,
   X,
 } from "lucide-react"
@@ -1308,6 +1309,24 @@ export default function VendedorDashboard() {
                     </button>
                   ) : null}
 
+                  <button
+                    type="button"
+                    onClick={() => router.push("/vendedor/meu-mes")}
+                    className={`group inline-flex items-center gap-3 rounded-2xl border px-4 py-2 text-left transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] ${isDark ? "border-sky-300/25 bg-[linear-gradient(135deg,rgba(12,74,110,0.4),rgba(56,189,248,0.12))] hover:border-sky-300/40 hover:shadow-[0_14px_32px_rgba(56,189,248,0.2)]" : "border-sky-200/70 bg-[linear-gradient(135deg,#f0f9ff,#e0f2fe)] hover:border-sky-300 hover:shadow-[0_10px_24px_rgba(56,189,248,0.18)]"}`}
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 via-sky-500 to-indigo-600 shadow-[0_8px_18px_rgba(56,189,248,0.3)]">
+                      <Sparkles className="h-5 w-5 text-white" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className={`text-[10px] font-semibold uppercase tracking-[0.22em] ${isDark ? "text-sky-200/75" : "text-sky-600"}`}>
+                        Retrospectiva
+                      </p>
+                      <p className={`truncate text-base font-black ${isDark ? "text-white" : "text-slate-900"}`}>
+                        Meu mês passado
+                      </p>
+                    </div>
+                    <ArrowRight className={`h-4 w-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1 ${isDark ? "text-sky-200" : "text-sky-600"}`} />
+                  </button>
                   {authUser?.featureBonusHabilitada ? (
                     <button
                       type="button"

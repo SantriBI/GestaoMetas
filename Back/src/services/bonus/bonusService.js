@@ -91,7 +91,7 @@ function statusDoMes(chaveMes, mesAtual) {
 // COMPROU (cliente so com devolucao nao conta - regra do negocio); valor = valor liquido com
 // devolucoes abatidas (mesma conta do ranking). O painel do vendedor usa a mesma regra de
 // cliente (routes/vendedor.js, clientesMes) para os numeros baterem.
-const SQL_METRICAS = `
+export const SQL_METRICAS = `
   COUNT(DISTINCT CASE WHEN NVL(UPPER(tipo_orcamento.TIPO_SINTETICO), 'X') <> 'DEV' THEN cockpit.ORCAMENTO_ID END) AS pedidos,
   COUNT(DISTINCT CASE WHEN NVL(UPPER(tipo_orcamento.TIPO_SINTETICO), 'X') <> 'DEV' THEN cockpit.SK_CLIENTE END) AS clientes,
   ROUND(NVL(SUM(CASE WHEN UPPER(tipo_orcamento.TIPO_SINTETICO) = 'DEV'
@@ -99,7 +99,7 @@ const SQL_METRICAS = `
                      ELSE NVL(cockpit.VALOR_LIQUIDO_ITEM, 0) END), 0), 2) AS valor
 `
 
-const SQL_FROM_COCKPIT = `
+export const SQL_FROM_COCKPIT = `
   FROM fato_cockpit cockpit
   JOIN dim_data dti ON dti.DATANUM = cockpit.SK_DATA
   LEFT JOIN dim_tipo_orcamento tipo_orcamento ON tipo_orcamento.SK_TIPO_ORCAMENTO = cockpit.SK_TIPO_ORCAMENTO
@@ -109,7 +109,7 @@ function limitesDoAno(ano) {
   return { inicio: `${ano}-01-01`, fim: `${ano + 1}-01-01` }
 }
 
-async function condicaoLojaCockpit(empresaId, lojaScope, prefixo) {
+export async function condicaoLojaCockpit(empresaId, lojaScope, prefixo) {
   const coluna = await resolveLojaColumnName(empresaId, "FATO_COCKPIT")
   return buildLojaInCondition(coluna ? `cockpit.${coluna}` : null, lojaScope, prefixo)
 }
